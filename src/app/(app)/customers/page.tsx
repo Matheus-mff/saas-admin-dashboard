@@ -94,7 +94,7 @@ export default function CustomersPage() {
 
   function handleSort(field: CustomerSortField) {
     if (field === sortField) {
-      setSortDirection((previous) => (previous === "asc" ? "desc" : "asc"));
+      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
       setCurrentPage(1);
       return;
     }

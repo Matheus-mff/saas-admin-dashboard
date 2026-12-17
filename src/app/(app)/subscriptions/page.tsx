@@ -56,14 +56,8 @@ export default function SubscriptionsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const { canManageOperations } = useCurrentUser();
-  const {
-    subscriptions,
-    loading,
-    error,
-    retry,
-    addSubscription,
-    changeSubscriptionStatus,
-  } = useSubscriptions();
+  const { subscriptions, loading, error, retry, addSubscription, changeSubscriptionStatus } =
+    useSubscriptions();
   const { toastMessage, toastType, showToast } = useToast();
 
   const filteredSubscriptions = subscriptions.filter((subscription) => {
@@ -101,7 +95,7 @@ export default function SubscriptionsPage() {
 
   function handleSort(field: SubscriptionSortField) {
     if (field === sortField) {
-      setSortDirection((previous) => (previous === "asc" ? "desc" : "asc"));
+      setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
       setCurrentPage(1);
       return;
     }
@@ -112,14 +106,7 @@ export default function SubscriptionsPage() {
   }
 
   if (loading) {
-    return (
-      <TableSkeleton
-        columns={5}
-        showFilters
-        showSearch
-        showAction={canManageOperations}
-      />
-    );
+    return <TableSkeleton columns={5} showFilters showSearch showAction={canManageOperations} />;
   }
 
   if (error) {
