@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { Session } from "next-auth";
 
-import { auth } from "@/auth";
+import { getValidatedSession } from "@/auth";
 
 type AuthSuccess = {
   session: Session;
@@ -16,9 +16,9 @@ type AuthFailure = {
 type AuthResult = AuthSuccess | AuthFailure;
 
 export async function requireAuthenticatedUser(): Promise<AuthResult> {
-  const session = await auth();
+  const session = await getValidatedSession();
 
-  if (!session?.user) {
+  if (!session) {
     return {
       session: null,
 

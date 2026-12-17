@@ -1,13 +1,13 @@
 import { redirect } from "next/navigation";
 
-import { auth } from "@/auth";
+import { getValidatedSession } from "@/auth";
 
 import LoginForm from "@/components/forms/LoginForm/LoginForm";
 
 export default async function LoginPage() {
-  const session = await auth();
+  const session = await getValidatedSession();
 
-  if (session?.user) {
+  if (session) {
     redirect("/dashboard");
   }
 

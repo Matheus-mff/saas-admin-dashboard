@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
 
 import { MAX_EMAIL_LENGTH } from "@/constants/emailRules";
+import { USER_ROLES } from "@/constants/userRoles";
 
 import { prisma } from "@/lib/prisma";
 
@@ -14,6 +15,17 @@ const loginSchema = z.object({
     .max(MAX_EMAIL_LENGTH, `Email must contain at most ${MAX_EMAIL_LENGTH} characters.`)
     .pipe(z.email()),
   password: z.string().min(1),
+});
+
+const sessionUserSchema = z.object({
+  id: z.string().refine((id) => {
+    const userId = Number(id);
+    return Number.isSafeInteger(userId) && userId > 0;
+  }),
+  name: z.string(),
+  email: z.string(),
+  role: z.enum(USER_ROLES),
+  workspaceId: z.number().int().positive(),
 });
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -88,55 +100,72 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
   callbacks: {
     async jwt({ token, user }) {
-      if (user) {
-        token.id = user.id;
-        token.role = user.role;
-        token.workspaceId = user.workspaceId;
+      const id = user ? user.id : token.id;
+
+      if (typeof id !== "string") {
+        return null;
       }
+
+      const userId = Number(id);
+
+      if (!Number.isSafeInteger(userId) || userId <= 0) {
+        return null;
+      }
+
+      const currentUser =
+        user ??
+        (await prisma.user.findUnique({
+          where: {
+            id: userId,
+          },
+
+          select: {
+            name: true,
+            email: true,
+            role: true,
+            workspaceId: true,
+          },
+        }));
+
+      if (!currentUser) {
+        return null;
+      }
+
+      token.id = userId.toString();
+      token.name = currentUser.name;
+      token.email = currentUser.email;
+      token.role = currentUser.role;
+      token.workspaceId = currentUser.workspaceId;
 
       return token;
     },
 
-    async session({ session, token }) {
-      if (typeof token.id !== "string") {
-        return session;
-      }
+    session({ session, token }) {
+      const user = sessionUserSchema.parse(token);
 
-      const userId = Number(token.id);
-
-      if (!Number.isInteger(userId) || userId <= 0) {
-        return session;
-      }
-
-      const currentUser = await prisma.user.findUnique({
-        where: {
-          id: userId,
-        },
-
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          workspaceId: true,
-        },
-      });
-
-      if (!currentUser) {
-        return session;
-      }
-
-      session.user.id = currentUser.id.toString();
-
-      session.user.name = currentUser.name;
-
-      session.user.email = currentUser.email;
-
-      session.user.role = currentUser.role;
-
-      session.user.workspaceId = currentUser.workspaceId;
+      session.user.id = user.id;
+      session.user.name = user.name;
+      session.user.email = user.email;
+      session.user.role = user.role;
+      session.user.workspaceId = user.workspaceId;
 
       return session;
     },
   },
 });
+
+export async function getValidatedSession() {
+  const session = await auth();
+
+  if (!session) {
+    return null;
+  }
+
+  const parsedUser = sessionUserSchema.safeParse(session.user);
+
+  if (!parsedUser.success) {
+    return null;
+  }
+
+  return session;
+}
