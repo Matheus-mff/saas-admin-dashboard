@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { auth } from "@/auth";
+import { getValidatedSession } from "@/auth";
 import AppShell from "@/components/layout/AppShell/AppShell";
 
 type AppLayoutProps = {
@@ -8,9 +8,9 @@ type AppLayoutProps = {
 };
 
 export default async function AppLayout({ children }: AppLayoutProps) {
-  const session = await auth();
+  const session = await getValidatedSession();
 
-  if (!session?.user) {
+  if (!session) {
     redirect("/login");
   }
 

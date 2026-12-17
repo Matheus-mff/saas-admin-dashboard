@@ -1,13 +1,13 @@
 import { redirect } from "next/navigation";
 
-import { auth } from "@/auth";
+import { getValidatedSession } from "@/auth";
 
 import RegisterForm from "@/components/forms/RegisterForm/RegisterForm";
 
 export default async function RegisterPage() {
-  const session = await auth();
+  const session = await getValidatedSession();
 
-  if (session?.user) {
+  if (session) {
     redirect("/dashboard");
   }
 
