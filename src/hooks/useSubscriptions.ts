@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { QUERY_KEYS } from "@/constants/queryKeys";
 import { SubscriptionStatus } from "@/constants/subscriptionStatuses";
 
 import {
@@ -8,74 +9,43 @@ import {
   updateSubscriptionStatus,
 } from "@/services/subscriptionService";
 
-import { Subscription, SubscriptionInput } from "@/types/subscription";
-
 export function useSubscriptions() {
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const queryClient = useQueryClient();
 
-  async function loadSubscriptions() {
-    try {
-      setLoading(true);
-      setError("");
+  const { data, isPending, error, refetch } = useQuery({
+    queryKey: QUERY_KEYS.subscriptions,
+    queryFn: ({ signal }) => getSubscriptions(signal),
+  });
 
-      const data = await getSubscriptions();
-
-      setSubscriptions(data);
-    } catch {
-      setError("Unable to load subscriptions.");
-    } finally {
-      setLoading(false);
-    }
+  function invalidateSubscriptionData() {
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.subscriptions }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.customers }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plans }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dashboard }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.transactions }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.notifications }),
+    ]);
   }
 
-  async function addSubscription(subscription: SubscriptionInput) {
-    const newSubscription = await createSubscription(subscription);
+  const addSubscriptionMutation = useMutation({
+    mutationFn: createSubscription,
+    onSuccess: invalidateSubscriptionData,
+  });
 
-    setSubscriptions((prev) => [newSubscription, ...prev]);
-  }
-
-  async function changeSubscriptionStatus(id: number, status: SubscriptionStatus) {
-    const updatedSubscription = await updateSubscriptionStatus(id, status);
-
-    setSubscriptions((prev) =>
-      prev.map((subscription) =>
-        subscription.id === id ? updatedSubscription : subscription
-      )
-    );
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-
-    getSubscriptions()
-      .then((data) => {
-        if (cancelled) return;
-
-        setSubscriptions(data);
-      })
-      .catch(() => {
-        if (cancelled) return;
-
-        setError("Unable to load subscriptions.");
-      })
-      .finally(() => {
-        if (cancelled) return;
-        setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const changeSubscriptionStatusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: SubscriptionStatus }) =>
+      updateSubscriptionStatus(id, status),
+    onSuccess: invalidateSubscriptionData,
+  });
 
   return {
-    subscriptions,
-    loading,
-    error,
-    retry: loadSubscriptions,
-    addSubscription,
-    changeSubscriptionStatus,
+    subscriptions: data ?? [],
+    loading: isPending,
+    error: error?.message ?? "",
+    retry: () => refetch(),
+    addSubscription: addSubscriptionMutation.mutateAsync,
+    changeSubscriptionStatus: (id: number, status: SubscriptionStatus) =>
+      changeSubscriptionStatusMutation.mutateAsync({ id, status }),
   };
 }

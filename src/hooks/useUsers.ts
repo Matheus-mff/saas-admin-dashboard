@@ -1,85 +1,52 @@
-import { useEffect, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { QUERY_KEYS } from "@/constants/queryKeys";
 import { createUser, deleteUser, getUsers, updateUser } from "@/services/userService";
-
-import { User, UserInput } from "@/types/user";
+import { UserInput } from "@/types/user";
 
 export function useUsers() {
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const queryClient = useQueryClient();
 
-  async function loadUsers() {
-    try {
-      setLoading(true);
-      setError("");
+  const { data, isPending, error, refetch } = useQuery({
+    queryKey: QUERY_KEYS.users,
+    queryFn: ({ signal }) => getUsers(signal),
+  });
 
-      const data = await getUsers();
-
-      setUsers(data);
-    } catch {
-      setError("Unable to load members.");
-    } finally {
-      setLoading(false);
-    }
+  function invalidateUsers() {
+    return queryClient.invalidateQueries({
+      queryKey: QUERY_KEYS.users,
+    });
   }
 
   async function addUser(user: UserInput) {
     const newUser = await createUser(user);
 
-    setUsers((prev) => [newUser, ...prev]);
+    await invalidateUsers();
 
     return newUser;
   }
 
-  async function editUser(id: number, user: UserInput) {
-    const updatedUser = await updateUser(id, user);
+  const editUserMutation = useMutation({
+    mutationFn: ({ id, user }: { id: number; user: UserInput }) => updateUser(id, user),
+    onSuccess: () =>
+      Promise.all([
+        invalidateUsers(),
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.settings }),
+      ]),
+  });
 
-    setUsers((prev) =>
-      prev.map((currentUser) => (currentUser.id === id ? updatedUser : currentUser))
-    );
-
-    return updatedUser;
-  }
-
-  async function removeUser(id: number) {
-    await deleteUser(id);
-
-    setUsers((prev) => prev.filter((user) => user.id !== id));
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-
-    getUsers()
-      .then((data) => {
-        if (cancelled) return;
-
-        setUsers(data);
-      })
-      .catch(() => {
-        if (cancelled) return;
-
-        setError("Unable to load members.");
-      })
-      .finally(() => {
-        if (cancelled) return;
-
-        setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const removeUserMutation = useMutation({
+    mutationFn: deleteUser,
+    onSuccess: invalidateUsers,
+  });
 
   return {
-    users,
-    loading,
-    error,
-    retry: loadUsers,
+    users: data ?? [],
+    loading: isPending,
+    error: error?.message ?? "",
+    retry: () => refetch(),
     addUser,
-    editUser,
-    removeUser,
+    editUser: (id: number, user: UserInput) => editUserMutation.mutateAsync({ id, user }),
+    removeUser: removeUserMutation.mutateAsync,
   };
 }

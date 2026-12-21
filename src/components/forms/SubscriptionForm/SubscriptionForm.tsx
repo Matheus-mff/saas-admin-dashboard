@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+
+import { QUERY_KEYS } from "@/constants/queryKeys";
 
 import { getCustomers } from "@/services/customerService";
 import { getPlans } from "@/services/planService";
 
 import { Customer } from "@/types/customer";
-import { Plan } from "@/types/plan";
 import { CreatableSubscriptionStatus, SubscriptionInput } from "@/types/subscription";
 
 const STARTING_STATUSES: CreatableSubscriptionStatus[] = ["Active", "Trialing"];
@@ -27,74 +29,46 @@ function getEligibleCustomers(customers: Customer[]) {
   );
 }
 
+function getSelectedOptionId(options: { id: number }[], selectedId: string | null) {
+  if (selectedId === null) {
+    return options[0]?.id.toString() ?? "";
+  }
+
+  return options.some((option) => option.id.toString() === selectedId) ? selectedId : "";
+}
+
 export default function SubscriptionForm({ onSubmit, onCancel }: SubscriptionFormProps) {
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [customerId, setCustomerId] = useState("");
-  const [planId, setPlanId] = useState("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
   const [status, setStatus] = useState<CreatableSubscriptionStatus>("Active");
-  const [isLoadingOptions, setIsLoadingOptions] = useState(true);
-  const [loadError, setLoadError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<SubscriptionFormErrors>({
     customerId: "",
     planId: "",
   });
 
-  function applyOptions(customerData: Customer[], planData: Plan[]) {
-    const eligibleCustomers = getEligibleCustomers(customerData);
+  const customersQuery = useQuery({
+    queryKey: QUERY_KEYS.customers,
+    queryFn: ({ signal }) => getCustomers(signal),
+  });
 
-    setCustomers(eligibleCustomers);
-    setPlans(planData);
-    setCustomerId(eligibleCustomers[0]?.id.toString() ?? "");
-    setPlanId(planData[0]?.id.toString() ?? "");
-  }
+  const plansQuery = useQuery({
+    queryKey: QUERY_KEYS.plans,
+    queryFn: ({ signal }) => getPlans(signal),
+  });
+
+  const customers = getEligibleCustomers(customersQuery.data ?? []);
+  const plans = plansQuery.data ?? [];
+
+  const customerId = getSelectedOptionId(customers, selectedCustomerId);
+  const planId = getSelectedOptionId(plans, selectedPlanId);
+
+  const isLoadingOptions = customersQuery.isPending || plansQuery.isPending;
+  const loadError = customersQuery.error?.message ?? plansQuery.error?.message ?? "";
 
   async function retryOptions() {
-    setIsLoadingOptions(true);
-    setLoadError("");
-
-    try {
-      const [customerData, planData] = await Promise.all([getCustomers(), getPlans()]);
-      applyOptions(customerData, planData);
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Unable to load subscription options.");
-    } finally {
-      setIsLoadingOptions(false);
-    }
+    await Promise.all([customersQuery.refetch(), plansQuery.refetch()]);
   }
-
-  useEffect(() => {
-    let cancelled = false;
-
-    Promise.all([getCustomers(), getPlans()])
-      .then(([customerData, planData]) => {
-        if (cancelled) return;
-
-        const eligibleCustomers = getEligibleCustomers(customerData);
-
-        setCustomers(eligibleCustomers);
-        setPlans(planData);
-        setCustomerId(eligibleCustomers[0]?.id.toString() ?? "");
-        setPlanId(planData[0]?.id.toString() ?? "");
-      })
-      .catch((error) => {
-        if (cancelled) return;
-
-        setLoadError(
-          error instanceof Error ? error.message : "Unable to load subscription options."
-        );
-      })
-      .finally(() => {
-        if (cancelled) return;
-
-        setIsLoadingOptions(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   function validate() {
     const nextErrors: SubscriptionFormErrors = {
@@ -205,7 +179,7 @@ export default function SubscriptionForm({ onSubmit, onCancel }: SubscriptionFor
               value={customerId}
               disabled={isSubmitting}
               onChange={(e) => {
-                setCustomerId(e.target.value);
+                setSelectedCustomerId(e.target.value);
 
                 if (errors.customerId) {
                   setErrors((prev) => ({
@@ -216,6 +190,9 @@ export default function SubscriptionForm({ onSubmit, onCancel }: SubscriptionFor
               }}
               className={`form-control ${errors.customerId ? "form-control-error" : ""}`}
             >
+              <option value="" disabled>
+                Select a customer
+              </option>
               {customers.map((customer) => (
                 <option key={customer.id} value={customer.id}>
                   {customer.name} — {customer.email}
@@ -241,7 +218,7 @@ export default function SubscriptionForm({ onSubmit, onCancel }: SubscriptionFor
               value={planId}
               disabled={isSubmitting}
               onChange={(e) => {
-                setPlanId(e.target.value);
+                setSelectedPlanId(e.target.value);
 
                 if (errors.planId) {
                   setErrors((prev) => ({
@@ -252,6 +229,9 @@ export default function SubscriptionForm({ onSubmit, onCancel }: SubscriptionFor
               }}
               className={`form-control ${errors.planId ? "form-control-error" : ""}`}
             >
+              <option value="" disabled>
+                Select a plan
+              </option>
               {plans.map((plan) => (
                 <option key={plan.id} value={plan.id}>
                   {plan.name} — ${plan.monthlyPrice.toFixed(2)}/month

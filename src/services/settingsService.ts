@@ -2,10 +2,11 @@ import { Settings, SettingsInput } from "@/types/settings";
 
 import { getApiErrorMessage } from "@/utils/getApiErrorMessage";
 
-export async function getSettings(): Promise<Settings> {
+export async function getSettings(signal?: AbortSignal): Promise<Settings> {
   const response = await fetch("/api/settings", {
     method: "GET",
     cache: "no-store",
+    signal,
   });
 
   if (!response.ok) {

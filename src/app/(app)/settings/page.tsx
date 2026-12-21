@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
 import { useRouter } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import ChangePasswordForm from "@/components/forms/ChangePasswordForm/ChangePasswordForm";
 import SettingsForm from "@/components/forms/SettingsForm/SettingsForm";
@@ -10,17 +9,15 @@ import SettingsSkeleton from "@/components/settings/SettingsSkeleton/SettingsSke
 import ErrorState from "@/components/ui/ErrorState/ErrorState";
 import Toast from "@/components/ui/Toast/Toast";
 
+import { QUERY_KEYS } from "@/constants/queryKeys";
 import { useCurrentUser } from "@/contexts/CurrentUserContext";
 import { useToast } from "@/hooks/useToast";
 import { getSettings, updateSettings } from "@/services/settingsService";
 import { Settings } from "@/types/settings";
 
 export default function SettingsPage() {
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const [errorMessage, setErrorMessage] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
-
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const { user, isAdmin } = useCurrentUser();
 
@@ -32,52 +29,34 @@ export default function SettingsPage() {
 
   const { toastMessage, toastType, showToast } = useToast();
 
-  useEffect(() => {
-    let isCancelled = false;
+  const {
+    data: settings,
+    isPending,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: QUERY_KEYS.settings,
+    queryFn: ({ signal }) => getSettings(signal),
+  });
 
-    async function loadInitialSettings() {
-      try {
-        const loadedSettings = await getSettings();
+  const updateSettingsMutation = useMutation({
+    mutationFn: updateSettings,
+    onSuccess: async (savedSettings) => {
+      await queryClient.cancelQueries({
+        queryKey: QUERY_KEYS.settings,
+      });
 
-        if (!isCancelled) {
-          setSettings(loadedSettings);
-        }
-      } catch (error) {
-        if (!isCancelled) {
-          setErrorMessage(error instanceof Error ? error.message : "Unable to load settings.");
-        }
-      } finally {
-        if (!isCancelled) {
-          setIsLoading(false);
-        }
-      }
-    }
+      queryClient.setQueryData(QUERY_KEYS.settings, savedSettings);
 
-    void loadInitialSettings();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, []);
-
-  async function retryLoading() {
-    setErrorMessage("");
-    setIsLoading(true);
-
-    try {
-      const loadedSettings = await getSettings();
-
-      setSettings(loadedSettings);
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Unable to load settings.");
-    } finally {
-      setIsLoading(false);
-    }
-  }
+      await queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.users,
+      });
+    },
+  });
 
   async function handleSave(newSettings: Settings): Promise<string | null> {
     try {
-      const savedSettings = await updateSettings({
+      await updateSettingsMutation.mutateAsync({
         name: newSettings.name,
         email: newSettings.email,
 
@@ -85,8 +64,6 @@ export default function SettingsPage() {
           workspaceName: newSettings.workspaceName,
         }),
       });
-
-      setSettings(savedSettings);
 
       showToast("Settings saved successfully.");
 
@@ -105,11 +82,11 @@ export default function SettingsPage() {
       <p className="page-description">Manage your account and workspace preferences.</p>
 
       <div className="mt-7">
-        {isLoading && <SettingsSkeleton />}
+        {isPending && <SettingsSkeleton />}
 
-        {!isLoading && errorMessage && <ErrorState message={errorMessage} onRetry={retryLoading} />}
+        {!settings && error && <ErrorState message={error.message} onRetry={() => refetch()} />}
 
-        {!isLoading && !errorMessage && settings && (
+        {settings && (
           <div className="space-y-5">
             <SettingsForm
               initialValues={settings}
@@ -118,10 +95,7 @@ export default function SettingsPage() {
               onSave={handleSave}
             />
 
-            <ChangePasswordForm
-              onSuccess={showToast}
-              isDisabled={isProtectedDemoAccount}
-            />
+            <ChangePasswordForm onSuccess={showToast} isDisabled={isProtectedDemoAccount} />
           </div>
         )}
       </div>

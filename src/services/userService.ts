@@ -2,10 +2,11 @@ import { User, UserInput } from "@/types/user";
 
 import { getApiErrorMessage } from "@/utils/getApiErrorMessage";
 
-export async function getUsers(): Promise<User[]> {
+export async function getUsers(signal?: AbortSignal): Promise<User[]> {
   const response = await fetch("/api/users", {
     method: "GET",
     cache: "no-store",
+    signal,
   });
 
   if (!response.ok) {
