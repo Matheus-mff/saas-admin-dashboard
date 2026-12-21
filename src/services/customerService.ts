@@ -1,10 +1,12 @@
 import { Customer, CustomerInput } from "@/types/customer";
 
 import { getApiErrorMessage } from "@/utils/getApiErrorMessage";
-import { notifyDashboardDataChanged } from "@/utils/dashboardEvents";
 
-export async function getCustomers(): Promise<Customer[]> {
-  const response = await fetch("/api/customers");
+export async function getCustomers(signal?: AbortSignal): Promise<Customer[]> {
+  const response = await fetch("/api/customers", {
+    cache: "no-store",
+    signal,
+  });
 
   if (!response.ok) {
     throw new Error(await getApiErrorMessage(response, "Unable to load customers."));
@@ -26,11 +28,7 @@ export async function createCustomer(customer: CustomerInput): Promise<Customer>
     throw new Error(await getApiErrorMessage(response, "Unable to create customer."));
   }
 
-  const newCustomer: Customer = await response.json();
-
-  notifyDashboardDataChanged();
-
-  return newCustomer;
+  return response.json();
 }
 
 export async function updateCustomer(id: number, customer: CustomerInput): Promise<Customer> {
@@ -46,11 +44,7 @@ export async function updateCustomer(id: number, customer: CustomerInput): Promi
     throw new Error(await getApiErrorMessage(response, "Unable to update customer."));
   }
 
-  const updatedCustomer: Customer = await response.json();
-
-  notifyDashboardDataChanged();
-
-  return updatedCustomer;
+  return response.json();
 }
 
 export async function deleteCustomer(id: number): Promise<void> {
@@ -61,6 +55,4 @@ export async function deleteCustomer(id: number): Promise<void> {
   if (!response.ok) {
     throw new Error(await getApiErrorMessage(response, "Unable to delete customer."));
   }
-
-  notifyDashboardDataChanged();
 }

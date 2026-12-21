@@ -3,10 +3,12 @@ import { SubscriptionStatus } from "@/constants/subscriptionStatuses";
 import { Subscription, SubscriptionInput } from "@/types/subscription";
 
 import { getApiErrorMessage } from "@/utils/getApiErrorMessage";
-import { notifyDashboardDataChanged } from "@/utils/dashboardEvents";
 
-export async function getSubscriptions(): Promise<Subscription[]> {
-  const response = await fetch("/api/subscriptions");
+export async function getSubscriptions(signal?: AbortSignal): Promise<Subscription[]> {
+  const response = await fetch("/api/subscriptions", {
+    cache: "no-store",
+    signal,
+  });
 
   if (!response.ok) {
     throw new Error(await getApiErrorMessage(response, "Unable to load subscriptions."));
@@ -28,11 +30,7 @@ export async function createSubscription(subscription: SubscriptionInput): Promi
     throw new Error(await getApiErrorMessage(response, "Unable to create subscription."));
   }
 
-  const newSubscription: Subscription = await response.json();
-
-  notifyDashboardDataChanged();
-
-  return newSubscription;
+  return response.json();
 }
 
 export async function updateSubscriptionStatus(
@@ -54,9 +52,6 @@ export async function updateSubscriptionStatus(
   if (!response.ok) {
     throw new Error(await getApiErrorMessage(response, "Unable to update subscription."));
   }
-  const updatedSubscription: Subscription = await response.json();
 
-  notifyDashboardDataChanged();
-
-  return updatedSubscription;
+  return response.json();
 }

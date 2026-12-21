@@ -4,17 +4,19 @@ import { AlertTriangle, Bell, Clock3, CreditCard } from "lucide-react";
 
 import Link from "next/link";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useQuery } from "@tanstack/react-query";
 
+import { QUERY_KEYS } from "@/constants/queryKeys";
 import { getNotifications } from "@/services/notificationService";
 
-import { Notification, NotificationType } from "@/types/notification";
-
-import { DASHBOARD_DATA_CHANGED } from "@/utils/dashboardEvents";
+import { NotificationType } from "@/types/notification";
 
 type NotificationBellProps = {
   userKey: string;
 };
+
+const SEEN_NOTIFICATIONS_CHANGED = "seen-notifications-changed";
 
 function getNotificationIcon(type: NotificationType) {
   if (type === "failed-payment") {
@@ -32,14 +34,16 @@ function getSeenNotificationsStorageKey(userKey: string) {
   return `seen-notifications:${userKey.trim().toLowerCase()}`;
 }
 
-function readSeenNotificationIds(storageKey: string) {
+function readSeenNotifications(storageKey: string) {
   try {
-    const storedValue = localStorage.getItem(storageKey);
+    return localStorage.getItem(storageKey) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
 
-    if (!storedValue) {
-      return [];
-    }
-
+function parseSeenNotificationIds(storedValue: string): string[] {
+  try {
     const parsedValue = JSON.parse(storedValue);
 
     if (!Array.isArray(parsedValue)) {
@@ -52,70 +56,66 @@ function readSeenNotificationIds(storageKey: string) {
   }
 }
 
+function subscribeToSeenNotifications(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(SEEN_NOTIFICATIONS_CHANGED, onChange);
+
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(SEEN_NOTIFICATIONS_CHANGED, onChange);
+  };
+}
+
 function saveSeenNotificationIds(storageKey: string, ids: string[]) {
   localStorage.setItem(storageKey, JSON.stringify(ids));
+
+  window.dispatchEvent(new Event(SEEN_NOTIFICATIONS_CHANGED));
 }
 
 export default function NotificationBell({ userKey }: NotificationBellProps) {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-
-  const [seenNotificationIds, setSeenNotificationIds] = useState<string[]>([]);
-
-  const [total, setTotal] = useState(0);
-
   const [isOpen, setIsOpen] = useState(false);
-
-  const [isLoading, setIsLoading] = useState(true);
-
-  const [errorMessage, setErrorMessage] = useState("");
 
   const containerRef = useRef<HTMLDivElement>(null);
 
   const storageKey = getSeenNotificationsStorageKey(userKey);
 
+  const {
+    data,
+    isPending: isLoading,
+    error,
+  } = useQuery({
+    queryKey: QUERY_KEYS.notifications,
+    queryFn: ({ signal }) => getNotifications(signal),
+  });
+
+  const notifications = data?.notifications ?? [];
+  const total = data?.total ?? 0;
+  const errorMessage = error?.message ?? "";
+
+  const storedSeenNotifications = useSyncExternalStore(
+    subscribeToSeenNotifications,
+    () => readSeenNotifications(storageKey),
+    () => "[]"
+  );
+
+  const seenNotificationIds = useMemo(
+    () => parseSeenNotificationIds(storedSeenNotifications),
+    [storedSeenNotifications]
+  );
+
   useEffect(() => {
-    async function loadNotifications() {
-      try {
-        setErrorMessage("");
+    if (!data) return;
 
-        const data = await getNotifications();
+    const activeNotificationIds = new Set(
+      data.notifications.map((notification) => notification.id)
+    );
 
-        const activeNotificationIds = data.notifications.map((notification) => notification.id);
+    const stillActiveSeenIds = seenNotificationIds.filter((id) => activeNotificationIds.has(id));
 
-        const activeNotificationIdSet = new Set(activeNotificationIds);
-
-        const storedSeenIds = readSeenNotificationIds(storageKey);
-
-        const stillActiveSeenIds = storedSeenIds.filter((id) => activeNotificationIdSet.has(id));
-
-        if (stillActiveSeenIds.length !== storedSeenIds.length) {
-          saveSeenNotificationIds(storageKey, stillActiveSeenIds);
-        }
-
-        setNotifications(data.notifications);
-
-        setSeenNotificationIds(stillActiveSeenIds);
-
-        setTotal(data.total);
-      } catch (error) {
-        setErrorMessage(error instanceof Error ? error.message : "Unable to load notifications.");
-      } finally {
-        setIsLoading(false);
-      }
+    if (stillActiveSeenIds.length !== seenNotificationIds.length) {
+      saveSeenNotificationIds(storageKey, stillActiveSeenIds);
     }
-
-    loadNotifications();
-
-    window.addEventListener(DASHBOARD_DATA_CHANGED, loadNotifications);
-
-    window.addEventListener("focus", loadNotifications);
-
-    return () => {
-      window.removeEventListener(DASHBOARD_DATA_CHANGED, loadNotifications);
-
-      window.removeEventListener("focus", loadNotifications);
-    };
-  }, [storageKey]);
+  }, [data, seenNotificationIds, storageKey]);
 
   useEffect(() => {
     function handlePointerDown(e: PointerEvent) {
@@ -131,12 +131,10 @@ export default function NotificationBell({ userKey }: NotificationBellProps) {
     }
 
     document.addEventListener("pointerdown", handlePointerDown);
-
     document.addEventListener("keydown", handleKeyDown);
 
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
-
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
@@ -161,8 +159,6 @@ export default function NotificationBell({ userKey }: NotificationBellProps) {
     const currentNotificationIds = notifications.map((notification) => notification.id);
 
     const nextSeenIds = Array.from(new Set([...seenNotificationIds, ...currentNotificationIds]));
-
-    setSeenNotificationIds(nextSeenIds);
 
     saveSeenNotificationIds(storageKey, nextSeenIds);
   }

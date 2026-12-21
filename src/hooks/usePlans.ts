@@ -1,75 +1,44 @@
-import { useEffect, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { QUERY_KEYS } from "@/constants/queryKeys";
 import { createPlan, getPlans, updatePlan } from "@/services/planService";
-import { Plan, PlanInput } from "@/types/plan";
+import { PlanInput } from "@/types/plan";
 
 export function usePlans() {
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const queryClient = useQueryClient();
 
-  async function loadPlans() {
-    try {
-      setLoading(true);
-      setError("");
+  const { data, isPending, error, refetch } = useQuery({
+    queryKey: QUERY_KEYS.plans,
+    queryFn: ({ signal }) => getPlans(signal),
+  });
 
-      const data = await getPlans();
-
-      setPlans(data);
-    } catch {
-      setError("Unable to load plans.");
-    } finally {
-      setLoading(false);
-    }
+  function invalidatePlanData() {
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plans }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dashboard }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.customers }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.subscriptions }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.transactions }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.notifications }),
+    ]);
   }
 
-  async function addPlan(plan: PlanInput) {
-    const newPlan = await createPlan(plan);
+  const addPlanMutation = useMutation({
+    mutationFn: createPlan,
+    onSuccess: invalidatePlanData,
+  });
 
-    setPlans((prev) => [...prev, newPlan].sort((a, b) => a.monthlyPrice - b.monthlyPrice));
-  }
-
-  async function editPlan(id: number, plan: PlanInput) {
-    const updatedPlan = await updatePlan(id, plan);
-
-    setPlans((prev) =>
-      prev
-        .map((currentPlan) => (currentPlan.id === id ? updatedPlan : currentPlan))
-        .sort((a, b) => a.monthlyPrice - b.monthlyPrice)
-    );
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-
-    getPlans()
-      .then((data) => {
-        if (cancelled) return;
-
-        setPlans(data);
-      })
-      .catch(() => {
-        if (cancelled) return;
-
-        setError("Unable to load plans.");
-      })
-      .finally(() => {
-        if (cancelled) return;
-
-        setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const editPlanMutation = useMutation({
+    mutationFn: ({ id, plan }: { id: number; plan: PlanInput }) => updatePlan(id, plan),
+    onSuccess: invalidatePlanData,
+  });
 
   return {
-    plans,
-    loading,
-    error,
-    retry: loadPlans,
-    addPlan,
-    editPlan,
+    plans: data ?? [],
+    loading: isPending,
+    error: error?.message ?? "",
+    retry: () => refetch(),
+    addPlan: addPlanMutation.mutateAsync,
+    editPlan: (id: number, plan: PlanInput) => editPlanMutation.mutateAsync({ id, plan }),
   };
 }

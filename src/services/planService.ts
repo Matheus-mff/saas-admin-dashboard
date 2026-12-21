@@ -1,10 +1,12 @@
 import { Plan, PlanInput } from "@/types/plan";
 
 import { getApiErrorMessage } from "@/utils/getApiErrorMessage";
-import { notifyDashboardDataChanged } from "@/utils/dashboardEvents";
 
-export async function getPlans(): Promise<Plan[]> {
-  const response = await fetch("/api/plans");
+export async function getPlans(signal?: AbortSignal): Promise<Plan[]> {
+  const response = await fetch("/api/plans", {
+    cache: "no-store",
+    signal,
+  });
 
   if (!response.ok) {
     throw new Error(await getApiErrorMessage(response, "Unable to load plans."));
@@ -28,11 +30,7 @@ export async function createPlan(plan: PlanInput): Promise<Plan> {
     throw new Error(await getApiErrorMessage(response, "Unable to create plan."));
   }
 
-  const newPlan: Plan = await response.json();
-
-  notifyDashboardDataChanged();
-
-  return newPlan;
+  return response.json();
 }
 
 export async function updatePlan(id: number, plan: PlanInput): Promise<Plan> {
@@ -50,9 +48,5 @@ export async function updatePlan(id: number, plan: PlanInput): Promise<Plan> {
     throw new Error(await getApiErrorMessage(response, "Unable to update plan."));
   }
 
-  const updatedPlan: Plan = await response.json();
-
-  notifyDashboardDataChanged();
-
-  return updatedPlan;
+  return response.json();
 }

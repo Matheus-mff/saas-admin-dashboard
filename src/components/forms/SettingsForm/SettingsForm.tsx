@@ -25,9 +25,14 @@ export default function SettingsForm({
   isProfileLocked = false,
   onSave,
 }: SettingsFormProps) {
-  const [name, setName] = useState(initialValues.name);
-  const [email, setEmail] = useState(initialValues.email);
-  const [workspaceName, setWorkspaceName] = useState(initialValues.workspaceName);
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [emailDraft, setEmailDraft] = useState<string | null>(null);
+  const [workspaceNameDraft, setWorkspaceNameDraft] = useState<string | null>(null);
+
+  const name = nameDraft ?? initialValues.name;
+  const email = emailDraft ?? initialValues.email;
+  const workspaceName = workspaceNameDraft ?? initialValues.workspaceName;
+
   const [errorMessage, setErrorMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -108,7 +113,12 @@ export default function SettingsForm({
 
       if (error) {
         setErrorMessage(error);
+        return;
       }
+
+      setNameDraft(null);
+      setEmailDraft(null);
+      setWorkspaceNameDraft(null);
     } finally {
       setIsSaving(false);
     }
@@ -141,7 +151,7 @@ export default function SettingsForm({
                   autoComplete="name"
                   value={name}
                   onChange={(e) => {
-                    setName(e.target.value);
+                    setNameDraft(e.target.value);
                     clearFieldError("name");
                   }}
                   disabled={isProfileLocked}
@@ -171,7 +181,7 @@ export default function SettingsForm({
                   disabled={isProfileLocked}
                   maxLength={MAX_EMAIL_LENGTH}
                   onChange={(e) => {
-                    setEmail(e.target.value);
+                    setEmailDraft(e.target.value);
                     clearFieldError("email");
                   }}
                   required
@@ -206,7 +216,7 @@ export default function SettingsForm({
                 type="text"
                 value={workspaceName}
                 onChange={(e) => {
-                  setWorkspaceName(e.target.value);
+                  setWorkspaceNameDraft(e.target.value);
                   clearFieldError("workspaceName");
                 }}
                 disabled={isSaving || !canManageWorkspace}

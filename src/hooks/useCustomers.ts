@@ -1,87 +1,56 @@
-import { useEffect, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { QUERY_KEYS } from "@/constants/queryKeys";
 import {
   createCustomer,
   deleteCustomer,
   getCustomers,
   updateCustomer,
 } from "@/services/customerService";
-
-import { Customer, CustomerInput } from "@/types/customer";
+import { CustomerInput } from "@/types/customer";
 
 export function useCustomers() {
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const queryClient = useQueryClient();
 
-  async function loadCustomers() {
-    try {
-      setLoading(true);
-      setError("");
+  const { data, isPending, error, refetch } = useQuery({
+    queryKey: QUERY_KEYS.customers,
+    queryFn: ({ signal }) => getCustomers(signal),
+  });
 
-      const data = await getCustomers();
-      setCustomers(data);
-    } catch {
-      setError("Unable to load customers.");
-    } finally {
-      setLoading(false);
-    }
+  function invalidateCustomerData() {
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.customers }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dashboard }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.subscriptions }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.transactions }),
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.notifications }),
+    ]);
   }
 
-  async function addCustomer(customer: CustomerInput) {
-    const newCustomer = await createCustomer(customer);
+  const addCustomerMutation = useMutation({
+    mutationFn: createCustomer,
+    onSuccess: invalidateCustomerData,
+  });
 
-    setCustomers((prev) => [newCustomer, ...prev]);
-  }
+  const editCustomerMutation = useMutation({
+    mutationFn: ({ id, customer }: { id: number; customer: CustomerInput }) =>
+      updateCustomer(id, customer),
+    onSuccess: invalidateCustomerData,
+  });
 
-  async function editCustomer(id: number, customer: CustomerInput) {
-    const updatedCustomer = await updateCustomer(id, customer);
-
-    setCustomers((prev) =>
-      prev.map((currentCustomer) =>
-        currentCustomer.id === id ? updatedCustomer : currentCustomer
-      )
-    );
-  }
-
-  async function removeCustomer(id: number) {
-    await deleteCustomer(id);
-
-    setCustomers((prev) => prev.filter((customer) => customer.id !== id));
-  }
-
-  useEffect(() => {
-    let cancelled = false;
-
-    getCustomers()
-      .then((data) => {
-        if (cancelled) return;
-
-        setCustomers(data);
-      })
-      .catch(() => {
-        if (cancelled) return;
-
-        setError("Unable to load customers.");
-      })
-      .finally(() => {
-        if (cancelled) return;
-
-        setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const removeCustomerMutation = useMutation({
+    mutationFn: deleteCustomer,
+    onSuccess: invalidateCustomerData,
+  });
 
   return {
-    customers,
-    loading,
-    error,
-    retry: loadCustomers,
-    addCustomer,
-    editCustomer,
-    removeCustomer,
+    customers: data ?? [],
+    loading: isPending,
+    error: error?.message ?? "",
+    retry: () => refetch(),
+    addCustomer: addCustomerMutation.mutateAsync,
+    editCustomer: (id: number, customer: CustomerInput) =>
+      editCustomerMutation.mutateAsync({ id, customer }),
+    removeCustomer: removeCustomerMutation.mutateAsync,
   };
 }
