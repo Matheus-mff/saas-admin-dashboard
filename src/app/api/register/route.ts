@@ -3,9 +3,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { MAX_EMAIL_LENGTH } from "@/constants/emailRules";
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/constants/passwordRules";
 
+import { newPasswordSchema } from "@/lib/passwordValidation";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit, getClientIdentifier, registerRateLimit } from "@/lib/rateLimit";
 
 const registerSchema = z
   .object({
@@ -31,10 +32,7 @@ const registerSchema = z
       .min(2, "Workspace name must contain at least 2 characters.")
       .max(100, "Workspace name is too long."),
 
-    password: z
-      .string()
-      .min(MIN_PASSWORD_LENGTH, `Password must contain at least ${MIN_PASSWORD_LENGTH} characters.`)
-      .max(MAX_PASSWORD_LENGTH, `Password must contain at most ${MAX_PASSWORD_LENGTH} characters.`),
+    password: newPasswordSchema,
 
     confirmPassword: z.string(),
   })
@@ -48,6 +46,27 @@ function isUniqueConstraintError(error: unknown): boolean {
 }
 
 export async function POST(request: Request) {
+  const rateLimit = await checkRateLimit(registerRateLimit, getClientIdentifier(request));
+
+  if (rateLimit.status === "unavailable") {
+    return NextResponse.json(
+      { message: "Registration is temporarily unavailable. Please try again later." },
+      { status: 503 }
+    );
+  }
+
+  if (rateLimit.status === "limited") {
+    return NextResponse.json(
+      { message: "Too many registration attempts. Please try again later." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": rateLimit.retryAfter.toString(),
+        },
+      }
+    );
+  }
+
   try {
     const body: unknown = await request.json();
 
