@@ -89,7 +89,7 @@ export default function CustomerTable({
 
           <tbody>
             {customers.map((customer) => {
-              const subscription = customer.latestSubscription;
+              const subscription = customer.displaySubscription;
 
               const hasSubscriptionHistory = Boolean(subscription);
 

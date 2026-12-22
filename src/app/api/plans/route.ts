@@ -41,6 +41,12 @@ export async function GET() {
             id: true,
           },
         },
+
+        _count: {
+          select: {
+            subscriptions: true,
+          },
+        },
       },
 
       orderBy: {
@@ -54,6 +60,7 @@ export async function GET() {
         name: plan.name,
         monthlyPrice: plan.monthlyPrice,
         activeSubscriptions: plan.subscriptions.length,
+        hasSubscriptionHistory: plan._count.subscriptions > 0,
       }))
     );
   } catch (error) {
@@ -158,6 +165,7 @@ export async function POST(request: Request) {
         name: plan.name,
         monthlyPrice: plan.monthlyPrice,
         activeSubscriptions: 0,
+        hasSubscriptionHistory: false,
       },
       {
         status: 201,

@@ -50,3 +50,13 @@ export async function updatePlan(id: number, plan: PlanInput): Promise<Plan> {
 
   return response.json();
 }
+
+export async function deletePlan(id: number): Promise<void> {
+  const response = await fetch(`/api/plans/${id}`, {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    throw new Error(await getApiErrorMessage(response, "Unable to delete plan."));
+  }
+}

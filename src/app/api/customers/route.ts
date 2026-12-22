@@ -5,18 +5,17 @@ import { requireAuthenticatedUser, requireManagerOrAdmin } from "@/lib/apiAuth";
 import { prisma } from "@/lib/prisma";
 
 const customerSchema = z.object({
-  name: z.string().trim().min(2, "Name must contain at least 2 characters.").max(100, "Name is too long."),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Name must contain at least 2 characters.")
+    .max(100, "Name is too long."),
   email: z.email({ error: "Please enter a valid email." }),
   company: z.union([z.string().max(100, "Company name is too long."), z.null()]).optional(),
 });
 
 function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "P2002"
-  );
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
 }
 
 export async function GET() {
@@ -35,9 +34,7 @@ export async function GET() {
       },
       include: {
         subscriptions: {
-          orderBy: {
-            startedAt: "desc",
-          },
+          orderBy: [{ status: "asc" }, { startedAt: "desc" }, { id: "desc" }],
           take: 1,
           include: {
             plan: {
@@ -62,7 +59,7 @@ export async function GET() {
         email: customer.email,
         company: customer.company,
         createdAt: customer.createdAt,
-        latestSubscription: customer.subscriptions[0] ?? null,
+        displaySubscription: customer.subscriptions[0] ?? null,
       }))
     );
   } catch (error) {
@@ -150,7 +147,7 @@ export async function POST(request: Request) {
         email: customer.email,
         company: customer.company,
         createdAt: customer.createdAt,
-        latestSubscription: null,
+        displaySubscription: null,
       },
       {
         status: 201,

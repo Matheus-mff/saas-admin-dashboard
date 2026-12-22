@@ -37,9 +37,9 @@ function getCustomerSortValue(customer: Customer, field: CustomerSortField): str
     case "company":
       return customer.company ?? "";
     case "plan":
-      return customer.latestSubscription?.plan.name ?? "";
+      return customer.displaySubscription?.plan.name ?? "";
     case "status":
-      return customer.latestSubscription?.status ?? "";
+      return customer.displaySubscription?.status ?? "";
     case "joined":
       return new Date(customer.createdAt).getTime();
   }
@@ -61,13 +61,13 @@ export default function CustomersPage() {
     useCustomers();
 
   const filteredCustomers = customers.filter((customer) => {
-    const currentStatus = customer.latestSubscription?.status;
+    const currentStatus = customer.displaySubscription?.status;
 
     const matchesSearchTerm = matchesSearch(search, [
       customer.name,
       customer.email,
       customer.company,
-      customer.latestSubscription?.plan.name,
+      customer.displaySubscription?.plan.name,
     ]);
 
     const matchesStatus = statusFilter === "All" || currentStatus === statusFilter;

@@ -3,6 +3,7 @@ export type Plan = {
   name: string;
   monthlyPrice: number;
   activeSubscriptions: number;
+  hasSubscriptionHistory: boolean;
 };
 
 export type PlanInput = {
