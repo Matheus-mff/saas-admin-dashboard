@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { QUERY_KEYS } from "@/constants/queryKeys";
-import { createPlan, getPlans, updatePlan } from "@/services/planService";
+import { createPlan, deletePlan, getPlans, updatePlan } from "@/services/planService";
 import { PlanInput } from "@/types/plan";
 
 export function usePlans() {
@@ -33,6 +33,11 @@ export function usePlans() {
     onSuccess: invalidatePlanData,
   });
 
+  const removePlanMutation = useMutation({
+    mutationFn: deletePlan,
+    onSuccess: invalidatePlanData,
+  });
+
   return {
     plans: data ?? [],
     loading: isPending,
@@ -40,5 +45,6 @@ export function usePlans() {
     retry: () => refetch(),
     addPlan: addPlanMutation.mutateAsync,
     editPlan: (id: number, plan: PlanInput) => editPlanMutation.mutateAsync({ id, plan }),
+    removePlan: removePlanMutation.mutateAsync,
   };
 }

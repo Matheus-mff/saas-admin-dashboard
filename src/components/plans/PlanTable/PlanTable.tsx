@@ -1,4 +1,6 @@
-import { Pencil } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
+
+import RowActionsMenu from "@/components/ui/RowActionsMenu/RowActionsMenu";
 
 import { Plan } from "@/types/plan";
 
@@ -6,9 +8,10 @@ type PlanTableProps = {
   plans: Plan[];
   canManage: boolean;
   onEdit: (plan: Plan) => void;
+  onDelete: (plan: Plan) => void;
 };
 
-export default function PlanTable({ plans, canManage, onEdit }: PlanTableProps) {
+export default function PlanTable({ plans, canManage, onEdit, onDelete }: PlanTableProps) {
   return (
     <div className="table-container">
       <div className="overflow-x-auto">
@@ -54,14 +57,26 @@ export default function PlanTable({ plans, canManage, onEdit }: PlanTableProps) 
                 {canManage && (
                   <td className="px-6 py-3.5">
                     <div className="flex justify-center">
-                      <button
-                        type="button"
-                        onClick={() => onEdit(plan)}
-                        className="icon-button"
-                        aria-label={`Edit ${plan.name}`}
-                      >
-                        <Pencil size={16} strokeWidth={1.8} />
-                      </button>
+                      <RowActionsMenu
+                        label={`Actions for ${plan.name}`}
+                        actions={[
+                          {
+                            label: "Edit plan",
+                            icon: Pencil,
+                            onClick: () => onEdit(plan),
+                          },
+                          {
+                            label: "Delete plan",
+                            icon: Trash2,
+                            tone: "danger",
+                            disabled: plan.hasSubscriptionHistory,
+                            title: plan.hasSubscriptionHistory
+                              ? "Plans with subscription history cannot be deleted."
+                              : undefined,
+                            onClick: () => onDelete(plan),
+                          },
+                        ]}
+                      />
                     </div>
                   </td>
                 )}

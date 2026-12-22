@@ -62,6 +62,7 @@ export async function PATCH(request: Request, { params }: SubscriptionRouteConte
 
       select: {
         id: true,
+        customerId: true,
       },
     });
 
@@ -89,6 +90,35 @@ export async function PATCH(request: Request, { params }: SubscriptionRouteConte
       );
     }
 
+    if (body.status === "Active" || body.status === "Trialing") {
+      const conflictingSubscription = await prisma.subscription.findFirst({
+        where: {
+          customerId: existingSubscription.customerId,
+          workspaceId,
+          id: {
+            not: subscriptionId,
+          },
+          status: {
+            in: ["Active", "Trialing"],
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (conflictingSubscription) {
+        return NextResponse.json(
+          {
+            message: "This customer already has an Active or Trialing subscription.",
+          },
+          {
+            status: 409,
+          }
+        );
+      }
+    }
+
     const updatedSubscription = await prisma.subscription.update({
       where: {
         id: subscriptionId,
@@ -109,7 +139,6 @@ export async function PATCH(request: Request, { params }: SubscriptionRouteConte
             company: true,
           },
         },
-
         plan: {
           select: {
             id: true,

@@ -166,6 +166,12 @@ export async function PATCH(request: Request, { params }: PlanRouteContext) {
             id: true,
           },
         },
+
+        _count: {
+          select: {
+            subscriptions: true,
+          },
+        },
       },
     });
 
@@ -174,6 +180,7 @@ export async function PATCH(request: Request, { params }: PlanRouteContext) {
       name: updatedPlan.name,
       monthlyPrice: updatedPlan.monthlyPrice,
       activeSubscriptions: updatedPlan.subscriptions.length,
+      hasSubscriptionHistory: updatedPlan._count.subscriptions > 0,
     });
   } catch (error) {
     console.error("PATCH /api/plans/[id] failed:", error);

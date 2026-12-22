@@ -7,6 +7,7 @@ import PlanForm from "@/components/forms/PlanForm/PlanForm";
 import PlanTable from "@/components/plans/PlanTable/PlanTable";
 
 import Button from "@/components/ui/Button/Button";
+import ConfirmModal from "@/components/ui/ConfirmModal/ConfirmModal";
 import EmptyState from "@/components/ui/EmptyState/EmptyState";
 import ErrorState from "@/components/ui/ErrorState/ErrorState";
 import Modal from "@/components/ui/Modal/Modal";
@@ -22,13 +23,14 @@ import { Plan } from "@/types/plan";
 
 export default function PlansPage() {
   const [selectedPlan, setSelectedPlan] = useState<Plan | undefined>();
+  const [planToDelete, setPlanToDelete] = useState<Plan | undefined>();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const { canManageOperations } = useCurrentUser();
 
   const { toastMessage, toastType, showToast } = useToast();
 
-  const { plans, loading, error, retry, addPlan, editPlan } = usePlans();
+  const { plans, loading, error, retry, addPlan, editPlan, removePlan } = usePlans();
 
   function closeModal() {
     setSelectedPlan(undefined);
@@ -81,41 +83,65 @@ export default function PlansPage() {
               setSelectedPlan(plan);
               setIsModalOpen(true);
             }}
+            onDelete={(plan) => setPlanToDelete(plan)}
           />
         )}
       </div>
 
       {canManageOperations && (
-        <Modal
-          open={isModalOpen}
-          title={selectedPlan ? "Edit Plan" : "Add Plan"}
-          onClose={closeModal}
-        >
-          <PlanForm
-            plan={selectedPlan}
-            onCancel={closeModal}
-            onSubmit={async (plan) => {
-              try {
-                if (selectedPlan) {
-                  await editPlan(selectedPlan.id, plan);
+        <>
+          <Modal
+            open={isModalOpen}
+            title={selectedPlan ? "Edit Plan" : "Add Plan"}
+            onClose={closeModal}
+          >
+            <PlanForm
+              plan={selectedPlan}
+              onCancel={closeModal}
+              onSubmit={async (plan) => {
+                try {
+                  if (selectedPlan) {
+                    await editPlan(selectedPlan.id, plan);
 
-                  showToast("Plan updated successfully.");
-                } else {
-                  await addPlan(plan);
+                    showToast("Plan updated successfully.");
+                  } else {
+                    await addPlan(plan);
 
-                  showToast("Plan created successfully.");
+                    showToast("Plan created successfully.");
+                  }
+
+                  closeModal();
+                } catch (error) {
+                  showToast(
+                    error instanceof Error ? error.message : "Something went wrong.",
+                    "error"
+                  );
                 }
+              }}
+            />
+          </Modal>
 
-                closeModal();
+          <ConfirmModal
+            open={Boolean(planToDelete)}
+            title="Delete Plan"
+            message={`Are you sure you want to delete "${planToDelete?.name}"? This is only allowed when the plan has no subscription history.`}
+            onCancel={() => setPlanToDelete(undefined)}
+            onConfirm={async () => {
+              if (!planToDelete) return;
+
+              try {
+                await removePlan(planToDelete.id);
+                showToast("Plan deleted successfully.");
+                setPlanToDelete(undefined);
               } catch (error) {
                 showToast(
-                  error instanceof Error ? error.message : "Something went wrong.",
+                  error instanceof Error ? error.message : "Unable to delete plan.",
                   "error"
                 );
               }
             }}
           />
-        </Modal>
+        </>
       )}
 
       {toastMessage && <Toast message={toastMessage} type={toastType} />}

@@ -5,7 +5,11 @@ import { requireManagerOrAdmin } from "@/lib/apiAuth";
 import { prisma } from "@/lib/prisma";
 
 const customerSchema = z.object({
-  name: z.string().trim().min(2, "Name must contain at least 2 characters.").max(100, "Name is too long."),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Name must contain at least 2 characters.")
+    .max(100, "Name is too long."),
   email: z.email({ error: "Please enter a valid email." }),
   company: z.union([z.string().max(100, "Company name is too long."), z.null()]).optional(),
 });
@@ -27,12 +31,7 @@ function parseCustomerId(id: string): number | null {
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "P2002"
-  );
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
 }
 
 export async function PATCH(request: Request, { params }: CustomerRouteContext) {
@@ -162,7 +161,7 @@ export async function PATCH(request: Request, { params }: CustomerRouteContext) 
       email: updatedCustomer.email,
       company: updatedCustomer.company,
       createdAt: updatedCustomer.createdAt,
-      latestSubscription: updatedCustomer.subscriptions[0] ?? null,
+      displaySubscription: updatedCustomer.subscriptions[0] ?? null,
     });
   } catch (error) {
     if (isUniqueConstraintError(error)) {

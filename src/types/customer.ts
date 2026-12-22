@@ -18,7 +18,7 @@ export type Customer = {
   email: string;
   company: string | null;
   createdAt: string;
-  latestSubscription: CustomerSubscription | null;
+  displaySubscription: CustomerSubscription | null;
 };
 
 export type CustomerInput = {

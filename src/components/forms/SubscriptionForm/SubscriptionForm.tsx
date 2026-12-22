@@ -25,7 +25,8 @@ type SubscriptionFormErrors = {
 
 function getEligibleCustomers(customers: Customer[]) {
   return customers.filter(
-    (customer) => !customer.latestSubscription || customer.latestSubscription.status === "Canceled"
+    (customer) =>
+      !customer.displaySubscription || customer.displaySubscription.status === "Canceled"
   );
 }
 
