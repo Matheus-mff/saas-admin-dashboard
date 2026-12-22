@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { MAX_EMAIL_LENGTH } from "@/constants/emailRules";
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/constants/passwordRules";
+import { newPasswordSchema } from "@/lib/passwordValidation";
 import { USER_ROLES } from "@/constants/userRoles";
 
 import { requireAdmin, requireAuthenticatedUser } from "@/lib/apiAuth";
@@ -28,10 +28,7 @@ const createUserSchema = z.object({
 
   role: z.enum(USER_ROLES),
 
-  password: z
-    .string()
-    .min(MIN_PASSWORD_LENGTH, `Password must contain at least ${MIN_PASSWORD_LENGTH} characters.`)
-    .max(MAX_PASSWORD_LENGTH, `Password must contain at most ${MAX_PASSWORD_LENGTH} characters.`),
+  password: newPasswordSchema,
 });
 
 function isUniqueConstraintError(error: unknown): boolean {

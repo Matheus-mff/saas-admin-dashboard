@@ -3,7 +3,8 @@
 import { useState } from "react";
 
 import { MAX_EMAIL_LENGTH } from "@/constants/emailRules";
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/constants/passwordRules";
+import { MIN_PASSWORD_LENGTH } from "@/constants/passwordRules";
+import { newPasswordSchema } from "@/lib/passwordValidation";
 import { USER_ROLES, UserRole } from "@/constants/userRoles";
 
 import { User, UserInput } from "@/types/user";
@@ -69,12 +70,12 @@ export default function UserForm({ user, onSubmit, onCancel }: UserFormProps) {
     }
 
     if (!isEditing) {
+      const parsedPassword = newPasswordSchema.safeParse(password);
+
       if (!password) {
         newErrors.password = "Password is required.";
-      } else if (password.length < MIN_PASSWORD_LENGTH) {
-        newErrors.password = `Password must contain at least ${MIN_PASSWORD_LENGTH} characters.`;
-      } else if (password.length > MAX_PASSWORD_LENGTH) {
-        newErrors.password = `Password must contain at most ${MAX_PASSWORD_LENGTH} characters.`;
+      } else if (!parsedPassword.success) {
+        newErrors.password = parsedPassword.error.issues[0]?.message ?? "Invalid password.";
       }
     }
 
@@ -219,7 +220,6 @@ export default function UserForm({ user, onSubmit, onCancel }: UserFormProps) {
               autoComplete="new-password"
               value={password}
               minLength={MIN_PASSWORD_LENGTH}
-              maxLength={MAX_PASSWORD_LENGTH}
               onChange={(e) => {
                 setPassword(e.target.value);
 

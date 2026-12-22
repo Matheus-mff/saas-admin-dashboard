@@ -5,7 +5,8 @@ import { signIn } from "next-auth/react";
 import { useState } from "react";
 
 import { MAX_EMAIL_LENGTH } from "@/constants/emailRules";
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/constants/passwordRules";
+import { MIN_PASSWORD_LENGTH } from "@/constants/passwordRules";
+import { newPasswordSchema } from "@/lib/passwordValidation";
 
 import { registerAccount, RegisterInput } from "@/services/registerService";
 
@@ -71,12 +72,12 @@ export default function RegisterForm() {
       newErrors.workspaceName = "Workspace name is too long.";
     }
 
+    const parsedPassword = newPasswordSchema.safeParse(password);
+
     if (!password) {
       newErrors.password = "Password is required.";
-    } else if (password.length < MIN_PASSWORD_LENGTH) {
-      newErrors.password = `Password must contain at least ${MIN_PASSWORD_LENGTH} characters.`;
-    } else if (password.length > MAX_PASSWORD_LENGTH) {
-      newErrors.password = `Password must contain at most ${MAX_PASSWORD_LENGTH} characters.`;
+    } else if (!parsedPassword.success) {
+      newErrors.password = parsedPassword.error.issues[0]?.message ?? "Invalid password.";
     }
 
     if (!confirmPassword) {
@@ -252,7 +253,6 @@ export default function RegisterForm() {
               autoComplete="new-password"
               value={password}
               minLength={MIN_PASSWORD_LENGTH}
-              maxLength={MAX_PASSWORD_LENGTH}
               onChange={(e) => {
                 setPassword(e.target.value);
                 clearFieldError("password");
@@ -278,7 +278,6 @@ export default function RegisterForm() {
               autoComplete="new-password"
               value={confirmPassword}
               minLength={MIN_PASSWORD_LENGTH}
-              maxLength={MAX_PASSWORD_LENGTH}
               onChange={(e) => {
                 setConfirmPassword(e.target.value);
                 clearFieldError("confirmPassword");
@@ -307,7 +306,10 @@ export default function RegisterForm() {
 
       <p className="mt-6 text-center text-sm muted-text">
         Already have an account?{" "}
-        <Link href="/login" className="font-semibold text-[var(--foreground)] underline underline-offset-4">
+        <Link
+          href="/login"
+          className="font-semibold text-[var(--foreground)] underline underline-offset-4"
+        >
           Sign in
         </Link>
       </p>

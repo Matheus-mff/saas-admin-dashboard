@@ -4,9 +4,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { requireAuthenticatedUser } from "@/lib/apiAuth";
+import { newPasswordSchema } from "@/lib/passwordValidation";
 import { prisma } from "@/lib/prisma";
-
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/constants/passwordRules";
+import { checkRateLimit, passwordChangeRateLimit } from "@/lib/rateLimit";
 
 const PROTECTED_DEMO_EMAILS = ["admin@email.com", "manager@email.com", "user@email.com"];
 
@@ -14,16 +14,7 @@ const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, "Current password is required."),
 
-    newPassword: z
-      .string()
-      .min(
-        MIN_PASSWORD_LENGTH,
-        `New password must contain at least ${MIN_PASSWORD_LENGTH} characters.`
-      )
-      .max(
-        MAX_PASSWORD_LENGTH,
-        `New password must contain at most ${MAX_PASSWORD_LENGTH} characters.`
-      ),
+    newPassword: newPasswordSchema,
 
     confirmPassword: z.string(),
   })
@@ -64,6 +55,27 @@ export async function PATCH(request: Request) {
       },
       {
         status: 401,
+      }
+    );
+  }
+
+  const rateLimit = await checkRateLimit(passwordChangeRateLimit, userId.toString());
+
+  if (rateLimit.status === "unavailable") {
+    return NextResponse.json(
+      { message: "Password changes are temporarily unavailable. Please try again later." },
+      { status: 503 }
+    );
+  }
+
+  if (rateLimit.status === "limited") {
+    return NextResponse.json(
+      { message: "Too many password change attempts. Please try again later." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": rateLimit.retryAfter.toString(),
+        },
       }
     );
   }

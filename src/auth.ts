@@ -1,12 +1,42 @@
+import { createHash } from "node:crypto";
 import { compare } from "bcryptjs";
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import type { Ratelimit } from "@upstash/ratelimit";
 import { z } from "zod";
 
 import { MAX_EMAIL_LENGTH } from "@/constants/emailRules";
 import { USER_ROLES } from "@/constants/userRoles";
 
 import { prisma } from "@/lib/prisma";
+import {
+  checkRateLimit,
+  getClientIdentifier,
+  loginAccountRateLimit,
+  loginIpRateLimit,
+} from "@/lib/rateLimit";
+
+const DEMO_EMAILS = ["admin@email.com", "manager@email.com", "user@email.com"];
+
+class LoginRateLimitError extends CredentialsSignin {
+  code = "rate_limited";
+}
+
+class LoginRateLimitUnavailableError extends CredentialsSignin {
+  code = "rate_limit_unavailable";
+}
+
+async function enforceLoginRateLimit(limiter: Ratelimit, identifier: string) {
+  const result = await checkRateLimit(limiter, identifier);
+
+  if (result.status === "limited") {
+    throw new LoginRateLimitError();
+  }
+
+  if (result.status === "unavailable") {
+    throw new LoginRateLimitUnavailableError();
+  }
+}
 
 const loginSchema = z.object({
   email: z
@@ -51,7 +81,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         },
       },
 
-      async authorize(credentials) {
+      async authorize(credentials, request) {
+        await enforceLoginRateLimit(loginIpRateLimit, getClientIdentifier(request));
+
         const parsedCredentials = loginSchema.safeParse(credentials);
 
         if (!parsedCredentials.success) {
@@ -61,6 +93,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const email = parsedCredentials.data.email.trim().toLowerCase();
 
         const password = parsedCredentials.data.password;
+
+        if (!DEMO_EMAILS.includes(email)) {
+          const accountIdentifier = createHash("sha256").update(email).digest("hex");
+
+          await enforceLoginRateLimit(loginAccountRateLimit, accountIdentifier);
+        }
 
         const user = await prisma.user.findUnique({
           where: {

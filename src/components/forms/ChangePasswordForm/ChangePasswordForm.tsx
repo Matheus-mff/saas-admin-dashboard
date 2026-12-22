@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/constants/passwordRules";
+import { MAX_PASSWORD_BYTES, MIN_PASSWORD_LENGTH } from "@/constants/passwordRules";
+import { newPasswordSchema } from "@/lib/passwordValidation";
 import { changePassword } from "@/services/passwordService";
 
 type ChangePasswordFormProps = {
@@ -42,12 +43,12 @@ export default function ChangePasswordForm({
       newErrors.currentPassword = "Current password is required.";
     }
 
+    const parsedPassword = newPasswordSchema.safeParse(newPassword);
+
     if (!newPassword) {
       newErrors.newPassword = "New password is required.";
-    } else if (newPassword.length < MIN_PASSWORD_LENGTH) {
-      newErrors.newPassword = `New password must contain at least ${MIN_PASSWORD_LENGTH} characters.`;
-    } else if (newPassword.length > MAX_PASSWORD_LENGTH) {
-      newErrors.newPassword = `New password must contain at most ${MAX_PASSWORD_LENGTH} characters.`;
+    } else if (!parsedPassword.success) {
+      newErrors.newPassword = parsedPassword.error.issues[0]?.message ?? "Invalid password.";
     } else if (newPassword === currentPassword) {
       newErrors.newPassword = "Your new password must be different from your current password.";
     }
@@ -149,7 +150,6 @@ export default function ChangePasswordForm({
                   autoComplete="new-password"
                   value={newPassword}
                   minLength={MIN_PASSWORD_LENGTH}
-                  maxLength={MAX_PASSWORD_LENGTH}
                   onChange={(e) => {
                     setNewPassword(e.target.value);
                     clearFieldError("newPassword");
@@ -175,7 +175,6 @@ export default function ChangePasswordForm({
                   autoComplete="new-password"
                   value={confirmPassword}
                   minLength={MIN_PASSWORD_LENGTH}
-                  maxLength={MAX_PASSWORD_LENGTH}
                   onChange={(e) => {
                     setConfirmPassword(e.target.value);
                     clearFieldError("confirmPassword");
@@ -194,7 +193,7 @@ export default function ChangePasswordForm({
             <p className="mt-4 text-xs muted-text">
               {isDisabled
                 ? "Password changes are disabled for public demo accounts."
-                : `Use ${MIN_PASSWORD_LENGTH}–${MAX_PASSWORD_LENGTH} characters.`}
+                : `Use at least ${MIN_PASSWORD_LENGTH} characters and no more than ${MAX_PASSWORD_BYTES} bytes.`}
             </p>
 
             {errorMessage && (
