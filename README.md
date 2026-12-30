@@ -2,9 +2,9 @@
 
 [English](./README.md) | [Português](./README.pt-BR.md)
 
-A full-stack SaaS management dashboard built with Next.js, TypeScript, Prisma, PostgreSQL, and Auth.js.
+A full-stack SaaS management dashboard built with Next.js, TypeScript, TanStack Query, Prisma, PostgreSQL, Auth.js, and Upstash Redis.
 
-The application simulates an internal workspace used by a SaaS team to monitor revenue, customers, plans, subscriptions, transactions, and team members. It includes authentication, role-based permissions, analytics, customer and subscription management workflows, reusable data tables, loading/error states, notifications, dark mode, responsive layouts, and realistic seeded demo data.
+The application simulates a SaaS team's internal workspace for monitoring revenue, managing customers, plans, subscriptions, transactions, and team members, with role-based access and realistic demo data.
 
 ![Dashboard overview](./docs/screenshots/dashboard-light.png)
 
@@ -24,42 +24,12 @@ The project includes protected demo accounts so reviewers can test the three per
 
 ## Features
 
-- Analytics dashboard with MRR, ARR, active subscriptions, customers, total revenue, and recent transactions
-- Revenue history, subscription growth, subscription status, and subscriptions-by-plan charts
-- Team, customer, plan, subscription, and transaction views
-- Customer management for Admin/Manager roles, including create, edit, and guarded delete workflows
-- Subscription creation with workspace validation and protection against duplicate current subscriptions
-- Search, status filtering, sorting, and pagination for data-heavy pages
-- Role-based authorization for **Admin**, **Manager**, and **User** accounts
-- Auth.js credentials authentication with hashed passwords and JWT-based sessions
-- Workspace-scoped data access
-- Reusable API/service/hook data flow
-- Form and API validation with Zod
-- Loading skeletons, empty states, error states, confirmation dialogs, and toast feedback
-- Data-derived notification alerts with unseen counts and persistent active-alert indicators
-- Light and dark themes
-- Responsive layouts for desktop, tablet, and mobile, including a mobile navigation drawer, compact header, scrollable tables, responsive pagination, and viewport-safe modals
-- PostgreSQL database with realistic seeded SaaS data
-
-## Role-Based Permissions
-
-The three roles share access to the business data, while management actions are restricted by responsibility.
-
-| Capability                                                   | Admin | Manager | User |
-| ------------------------------------------------------------ | :---: | :-----: | :--: |
-| View dashboard analytics                                     |   ✓   |    ✓    |  ✓   |
-| View team, customers, plans, subscriptions, and transactions |   ✓   |    ✓    |  ✓   |
-| Create/edit team members                                     |   ✓   |    —    |  —   |
-| Create/edit/delete customers                                 |   ✓   |    ✓    |  —   |
-| Create/edit plans                                            |   ✓   |    ✓    |  —   |
-| Create subscriptions                                         |   ✓   |    ✓    |  —   |
-| Update subscription status                                   |   ✓   |    ✓    |  —   |
-| Update personal settings                                     |   ✓   |    ✓    |  ✓   |
-| Update workspace name                                        |   ✓   |    —    |  —   |
-
-Authorization is enforced on the server/API layer, not only by hiding controls in the interface.
-
-Customer deletion is intentionally guarded when subscription history exists so billing-related historical data is not accidentally destroyed.
+- **Analytics:** monthly recurring revenue (MRR), annual recurring revenue (ARR = MRR × 12), active subscriptions, customers, paid revenue, recent transactions, and charts for revenue, subscription growth, status, and plan distribution.
+- **Management:** customer and plan creation, editing, and guarded deletion; subscription creation and status changes; Admin-only team management.
+- **Authentication:** account registration with a separate workspace, protected routes, and Admin, Manager, and User permissions.
+- **Data tables:** search, status filters, sorting, pagination, loading skeletons, empty and error states, confirmation dialogs, and toast feedback.
+- **Notifications:** payment and subscription alerts derived from business data, with unseen counts and indicators for unresolved alerts. Seen state is stored per account in the browser.
+- **Responsive UI:** light/dark themes, desktop sidebar, mobile navigation drawer, horizontally scrollable tables, responsive pagination, and viewport-safe modals.
 
 ## Screenshots
 
@@ -75,6 +45,22 @@ Customer deletion is intentionally guarded when subscription history exists so b
 
 ![Login and demo accounts](./docs/screenshots/login.png)
 
+## Role-Based Permissions
+
+| Capability                                                   | Admin | Manager | User |
+| ------------------------------------------------------------ | :---: | :-----: | :--: |
+| View dashboard analytics                                     |   ✓   |    ✓    |  ✓   |
+| View team, customers, plans, subscriptions, and transactions |   ✓   |    ✓    |  ✓   |
+| Create/edit/delete team members                              |   ✓   |    —    |  —   |
+| Create/edit/delete customers                                 |   ✓   |    ✓    |  —   |
+| Create/edit/delete plans                                     |   ✓   |    ✓    |  —   |
+| Create subscriptions                                         |   ✓   |    ✓    |  —   |
+| Update subscription status                                   |   ✓   |    ✓    |  —   |
+| Update personal settings                                     |   ✓   |    ✓    |  ✓   |
+| Update workspace name                                        |   ✓   |    —    |  —   |
+
+Permissions are enforced by server-side authorization. Public demo accounts are protected, self-deletion is blocked, and the API checks that each workspace retains an Admin. Customers and plans with subscription history cannot be deleted.
+
 ## Tech Stack
 
 | Area             | Technology                                           |
@@ -82,19 +68,43 @@ Customer deletion is intentionally guarded when subscription history exists so b
 | Framework        | Next.js (App Router)                                 |
 | UI               | React + TypeScript                                   |
 | Styling          | Tailwind CSS + shared global design tokens/styles    |
-| Database         | PostgreSQL                                           |
+| Server state     | TanStack Query                                      |
+| Database         | PostgreSQL (Prisma Postgres)                         |
 | ORM              | Prisma                                               |
 | Authentication   | Auth.js / NextAuth credentials provider              |
 | Validation       | Zod                                                  |
+| Rate limiting    | Upstash Redis + Upstash Ratelimit                    |
 | Password hashing | bcryptjs                                             |
 | Charts           | Recharts with reusable Tremor-based chart components |
 | Icons            | Lucide React + Remix Icon React                      |
 | Deployment       | Vercel                                               |
 | Code quality     | ESLint + Prettier                                    |
+| Testing          | Vitest                                               |
+
+## Architecture
+
+```text
+Page / UI
+   ↓
+Custom Hook / TanStack Query
+   ↓
+Service
+   ↓
+API Route
+   ↓
+Prisma
+   ↓
+PostgreSQL
+```
+
+- **Server state:** TanStack Query handles loading and errors, cached reads, request cancellation, and mutations. Queries are fresh for 30 seconds by default; successful mutations invalidate related query keys. The cache is scoped to the authenticated user, workspace, and role.
+- **Authentication and authorization:** Auth.js credentials authentication uses bcrypt-hashed passwords and JWT-based sessions with refreshed user data and Zod validation. Reusable API authorization helpers enforce role and workspace access on the server.
+- **Security:** Upstash Redis provides sliding-window rate limits for login, registration, and password changes. Public demo accounts remain subject to IP-based login limits but are exempt from the additional account-wide login limit. Rate-limited authentication operations fail safely when the service is unavailable. New passwords require at least eight characters and cannot exceed bcrypt's 72-byte limit. Security headers include framing protection, content-type protection, referrer and permissions policies, and targeted Content Security Policy directives.
+- **Database integrity:** PostgreSQL uses `ON DELETE RESTRICT` to protect customers and plans referenced by subscriptions. A partial unique index on `Subscription.customerId` prevents more than one Active or Trialing subscription per customer, including during concurrent requests. Relevant database constraint errors return HTTP `409 Conflict`.
+
+Redis is used for rate limiting; PostgreSQL is the primary database and TanStack Query manages the browser's server-state cache.
 
 ## Application Domain
-
-The dashboard separates the people who **use the administration system** from the customers who **buy the SaaS product**.
 
 ```text
 Workspace
@@ -108,242 +118,109 @@ Workspace
 └── Transactions
 ```
 
-- **Team Members** are internal users of the dashboard and have an Admin, Manager, or User role.
-- **Customers** represent SaaS customers/contacts and can be associated with a company.
-- **Plans** define the available monthly subscription tiers.
-- **Subscriptions** connect customers to plans and track their status.
-- **Transactions** represent individual payment events such as Paid, Pending, Failed, or Refunded payments.
-
-A customer can exist before having a subscription. A customer can also have subscription history over time, while the application prevents multiple simultaneous current Active/Trialing subscriptions for the same customer.
-
-## Architecture
-
-The client-side data flow is intentionally separated into small responsibilities:
-
-```text
-Page / UI
-   ↓
-Custom Hook
-   ↓
-Service
-   ↓
-API Route
-   ↓
-Prisma
-   ↓
-PostgreSQL
-```
-
-For example, a page uses a custom hook to manage loading/error/data state. The hook calls a service, the service sends the HTTP request to a Next.js Route Handler, and the API route performs authorization and accesses PostgreSQL through Prisma.
-
-Authentication follows a separate server-side flow using Auth.js. Protected application pages read the authenticated session, while API routes use reusable authorization helpers such as authenticated-user, Admin-only, and Manager-or-Admin checks.
-
-## Dashboard Metrics
-
-The Dashboard derives its metrics from the database rather than using hard-coded card values.
-
-- **MRR** — sum of the monthly prices of currently active subscriptions
-- **ARR** — annualized recurring revenue derived from current MRR (`MRR × 12`)
-- **Active Subscriptions** — subscriptions currently marked Active
-- **Customers** — total customers in the current workspace
-- **Total Revenue** — sum of transactions with the Paid status
-- **Revenue Over Time** — successful payment revenue grouped by month
-- **Subscription Growth** — size of the subscription base over time
-
-## Responsive Design
-
-The interface uses Tailwind responsive breakpoints to adapt the same dashboard to different screen sizes without maintaining a separate mobile application.
-
-- **Desktop** — persistent collapsible sidebar, full header identity, multi-column layouts, and complete pagination controls
-- **Tablet** — adjusted spacing and layouts with the sidebar switching to mobile navigation behavior when appropriate
-- **Mobile** — slide-out navigation drawer, compact header, reduced page padding, wrapped/stacked controls, simplified pagination, horizontally scrollable data tables, and viewport-safe scrolling modals
-
-The data tables keep their useful desktop column structure on small screens by allowing horizontal scrolling instead of compressing complex business data into unreadable columns.
-
-## Notifications
-
-Notification alerts are derived from current business data, including relevant payment and subscription conditions.
-
-The bell separates **new alerts** from **unresolved alerts**:
-
-- A numeric badge represents active alerts the current user has not seen yet.
-- Opening the notification panel marks the currently displayed alerts as seen.
-- Seen alerts remain listed while their underlying condition is still active.
-- When all current alerts have been seen but unresolved alerts remain, the bell keeps a subtle active-alert indicator.
-- A newly created alert receives a new identifier and makes the unseen badge appear again.
-
-For the portfolio demo, seen notification IDs are stored per account in the browser while the active alerts themselves continue to come from the database-backed API.
+Team members use the administration system; customers purchase the SaaS product. Plans define monthly subscription prices, subscriptions connect customers to plans, and transactions record payment events (Paid, Pending, Failed, or Refunded). Customers may exist without a subscription and retain multiple Canceled subscriptions over time.
 
 ## Project Structure
 
-Only the main application areas are shown here.
-
 ```text
 saas-admin-dashboard/
-├── docs/
-│   └── screenshots/       # README screenshots
-│
+├── docs/screenshots/     # README images
 ├── prisma/
-│   ├── migrations/        # Database schema history
-│   ├── schema.prisma      # Database models and relations
-│   └── seed.ts            # Realistic demo data
-│
-├── public/                # Static assets
-│
+│   ├── migrations/       # Versioned database changes
+│   ├── schema.prisma      # Models and relations
+│   └── seed.ts            # Demo data
+├── public/
 ├── src/
-│   ├── app/               # Pages, layouts, Server Actions and API routes
-│   ├── components/        # Reusable UI and feature components
-│   ├── constants/         # Shared fixed values and validation rules
-│   ├── contexts/          # Shared React context
-│   ├── generated/         # Generated Prisma client (not committed)
-│   ├── hooks/             # Reusable client-side React logic
-│   ├── lib/               # Shared infrastructure/helpers
-│   ├── services/          # Client-side API communication
-│   ├── types/             # Shared TypeScript types
-│   ├── utils/             # Focused utility functions
+│   ├── app/               # Pages, layouts, API routes, and Server Actions
+│   ├── components/        # UI and QueryProvider
+│   ├── hooks/             # Client-side data and React logic
+│   ├── services/          # API communication
+│   ├── lib/               # Database, authorization, and shared helpers
+│   ├── constants/
+│   ├── contexts/
+│   ├── types/
+│   ├── utils/
 │   ├── auth.ts            # Auth.js configuration
 │   └── proxy.ts           # Authentication-aware route checkpoint
-│
-├── .env                   # Local environment variables (not committed)
-├── package.json
-└── README.md
+├── prisma.config.ts
+├── vitest.config.mts
+└── package.json
 ```
+
+The generated Prisma client and real environment files are not committed.
 
 ## Getting Started
 
-### Prerequisites
+**Prerequisites:** Node.js 24 and npm, a dedicated development PostgreSQL database, and an Upstash Redis database with REST credentials.
 
-Before running the project locally, you need:
-
-- Node.js and npm
-- A PostgreSQL database
-
-### 1. Clone the repository
+### 1. Clone and install
 
 ```bash
 git clone https://github.com/Matheus-mff/saas-admin-dashboard.git
 cd saas-admin-dashboard
+npm ci
 ```
 
-### 2. Install dependencies
+### 2. Configure environment variables
 
-```bash
-npm install
-```
-
-### 3. Configure environment variables
-
-Create a `.env` file in the project root:
+Create a `.env` file at the project root:
 
 ```env
-DATABASE_URL="postgresql://USER:PASSWORD@HOST:PORT/DATABASE"
+DATABASE_URL="postgresql://USER:PASSWORD@POOLED_HOST:PORT/DATABASE?sslmode=require"
+DIRECT_URL="postgresql://USER:PASSWORD@DIRECT_HOST:PORT/DATABASE?sslmode=require"
 AUTH_SECRET="YOUR_AUTH_SECRET"
+UPSTASH_REDIS_REST_URL="YOUR_REDIS_REST_URL"
+UPSTASH_REDIS_REST_TOKEN="YOUR_REDIS_REST_TOKEN"
 ```
 
-Do not commit your real `.env` file or production secrets.
+- `DATABASE_URL` is the pooled application connection; `DIRECT_URL` is the direct connection for Prisma CLI operations and migrations. Both must point to the same **development database**. Prisma Postgres uses `pooled.db.prisma.io` and `db.prisma.io`, respectively. If your provider has no pooler, both can use the same direct URL. Use the complete connection strings supplied by your provider.
+- Generate an authentication secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`.
+- Copy the REST URL and token from Upstash. Keep all these variables server-side and never commit actual credentials.
 
-### 4. Generate the Prisma client
+### 3. Initialize the development database
 
 ```bash
 npx prisma generate
-```
-
-### 5. Apply the existing database migrations
-
-```bash
 npx prisma migrate deploy
 ```
 
-### 6. Seed the demo database
+To populate the database with the demo workspace, accounts, customers, plans, subscriptions, and transactions, run:
 
 ```bash
 npx prisma db seed
 ```
 
-The seed creates the demo workspace, customers, plans, subscriptions, transaction history, and the three public demo accounts listed above.
+> **Warning:** the seed deletes all existing records in the application's tables, including all workspaces. Run it only on a dedicated development/demo database that is safe to reset. Never seed production.
 
-> **Important:** the seed resets the demo data before recreating it. Do not run it against a database containing data you need to preserve.
-
-### 7. Start the development server
+### 4. Start the development server
 
 ```bash
 npm run dev
 ```
 
-Open `http://localhost:3000` in your browser.
+Open [http://localhost:3000](http://localhost:3000).
 
-## Available Scripts
+### Database migrations
+
+Development and production have separate databases. Apply reviewed migrations to each using its direct connection; the Vercel build generates Prisma Client but does not automatically apply migrations. The subscription integrity migration defines its partial unique index directly in SQL rather than using Prisma's preview feature. Preserve that index in future database changes.
+
+## Scripts and Testing
 
 ```bash
 npm run dev      # Start the development server
 npm run lint     # Run ESLint
+npm test         # Run Vitest once
 npm run build    # Generate Prisma Client and create a production build
 npm start        # Run the production server after building
 ```
 
-Before publishing changes, I use:
+The suite contains **19 automated tests across four files**, covering password validation, API authorization, registration rate limiting, and subscription conflicts. API-handler tests mock external dependencies; they do not require a live database or Redis connection and are not end-to-end tests.
 
-```bash
-npm run lint
-npm run build
-```
-
-## Technical Highlights
-
-### Server-enforced permissions
-
-Role checks are shared by API handlers so protected operations are not secured only through disabled or hidden buttons in the UI.
-
-### Workspace isolation
-
-Business queries use the authenticated user's `workspaceId`, keeping workspace-owned records scoped to the active workspace.
-
-### Customer and subscription lifecycle
-
-Admin/Manager users can create and edit customers, create subscriptions, and manage subscription status. Customer deletion is blocked when subscription history exists, preserving historical billing relationships instead of cascading away important records.
-
-Subscription creation also validates that the selected customer and plan belong to the authenticated workspace and prevents a customer from receiving another simultaneous Active/Trialing subscription.
-
-### Notification lifecycle
-
-Alerts are derived from current payment/subscription conditions instead of being disposable hard-coded messages. The UI distinguishes unseen alerts from seen-but-still-active alerts, while newly generated business alerts become unseen again.
-
-### Responsive administration UI
-
-The dashboard uses responsive Tailwind layouts across the application shell and shared UI components. Mobile navigation, compact headers, scrollable tables, responsive pagination, and viewport-safe modals allow the same operational workflows to remain usable on smaller screens.
-
-### Protected public demo accounts
-
-The Admin, Manager, and User demo accounts are real database users. Their published profile credentials are protected so a portfolio reviewer cannot accidentally make the demo unusable for the next visitor.
-
-### Realistic seed data
-
-The database seed creates historical subscriptions and recurring transaction records, including Paid, Pending, Failed, and Refunded cases. This allows the dashboard analytics, alerts, filters, and tables to operate on coherent data instead of disconnected hard-coded UI values.
-
-### Reusable UI states
-
-Data pages share patterns for search, filtering, sorting, pagination, loading skeletons, empty states, and errors. Skeletons are designed to resemble the final layout rather than showing unrelated generic placeholders.
+Before publishing changes, I run lint, tests, and a production build, complemented by manual testing against the development database.
 
 ## Project Scope
 
-This is a portfolio SaaS administration project, not a real billing provider.
-
-- Transactions are application/demo records; the project does not process real card payments.
-- Customers can be created, edited, and deleted by Admin/Manager users when deletion does not conflict with subscription history.
-- Plans and subscriptions are management workflows for Admin/Manager roles.
-- Team management is restricted to Admin users.
-- Notification seen state is intentionally lightweight and browser-based for the demo; a production system could persist per-user read state on the server for cross-device synchronization.
-
-The goal is to demonstrate a realistic full-stack dashboard architecture, authentication/authorization, relational data, API communication, stateful UI patterns, responsive design, and a polished administration interface without pretending to implement every feature of a production billing platform.
-
-## Future Improvements
-
-Possible next steps include:
-
-- Adding automated unit/integration tests
-- Adding more advanced date/range filters for analytics and transactions
-- Adding an audit/activity history for administrative changes
-- Persisting notification read/unread state server-side for cross-device synchronization
+This is a portfolio SaaS administration project, not a real billing provider. Transactions are simulated records, not actual payments. The seeded workspace provides coherent demo data for analytics and management workflows, while per-account notification read state is stored locally in the browser rather than synchronized between devices.
 
 ## Author
 
