@@ -135,4 +135,20 @@ describe("Subscription status updates", () => {
       canceledAt: null,
     });
   });
+
+  it("returns a conflict when the database rejects a duplicate current subscription", async () => {
+    mockFindFirst.mockResolvedValueOnce(subscription).mockResolvedValueOnce(null);
+
+    mockUpdate.mockRejectedValueOnce({
+      code: "P2002",
+    });
+
+    const response = await updateSubscriptionRequest("Active");
+
+    expect(response.status).toBe(409);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(await response.json()).toMatchObject({
+      message: "This customer already has an Active or Trialing subscription.",
+    });
+  });
 });
