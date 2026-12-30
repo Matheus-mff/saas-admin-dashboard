@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { requireManagerOrAdmin } from "@/lib/apiAuth";
 import { prisma } from "@/lib/prisma";
+import { hasPrismaErrorCode } from "@/lib/prismaErrors";
 
 const customerSchema = z.object({
   name: z
@@ -28,10 +29,6 @@ function parseCustomerId(id: string): number | null {
   }
 
   return customerId;
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
 }
 
 export async function PATCH(request: Request, { params }: CustomerRouteContext) {
@@ -138,9 +135,7 @@ export async function PATCH(request: Request, { params }: CustomerRouteContext) 
       },
       include: {
         subscriptions: {
-          orderBy: {
-            startedAt: "desc",
-          },
+          orderBy: [{ status: "asc" }, { startedAt: "desc" }, { id: "desc" }],
           take: 1,
           include: {
             plan: {
@@ -164,7 +159,7 @@ export async function PATCH(request: Request, { params }: CustomerRouteContext) 
       displaySubscription: updatedCustomer.subscriptions[0] ?? null,
     });
   } catch (error) {
-    if (isUniqueConstraintError(error)) {
+    if (hasPrismaErrorCode(error, "P2002")) {
       return NextResponse.json(
         {
           message: "A customer with this email already exists in this workspace.",
@@ -260,6 +255,18 @@ export async function DELETE(_request: Request, { params }: CustomerRouteContext
       status: 204,
     });
   } catch (error) {
+    if (hasPrismaErrorCode(error, "P2003")) {
+      return NextResponse.json(
+        {
+          message:
+            "Customers with subscription history cannot be deleted. Keep this customer to preserve subscription and transaction history.",
+        },
+        {
+          status: 409,
+        }
+      );
+    }
+
     console.error("DELETE /api/customers/[id] failed:", error);
 
     return NextResponse.json(

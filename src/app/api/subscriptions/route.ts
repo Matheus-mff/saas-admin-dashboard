@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireAuthenticatedUser, requireManagerOrAdmin } from "@/lib/apiAuth";
 import { prisma } from "@/lib/prisma";
+import { hasPrismaErrorCode } from "@/lib/prismaErrors";
 
 const CREATABLE_SUBSCRIPTION_STATUSES = ["Active", "Trialing"] as const;
 
@@ -23,8 +24,7 @@ function parsePositiveInteger(value: unknown): number | null {
 
 function isCreatableSubscriptionStatus(value: unknown): value is CreatableSubscriptionStatus {
   return (
-    typeof value === "string" &&
-    CREATABLE_SUBSCRIPTION_STATUSES.some((status) => status === value)
+    typeof value === "string" && CREATABLE_SUBSCRIPTION_STATUSES.some((status) => status === value)
   );
 }
 
@@ -224,6 +224,30 @@ export async function POST(request: Request) {
       status: 201,
     });
   } catch (error) {
+    if (hasPrismaErrorCode(error, "P2002")) {
+      return NextResponse.json(
+        {
+          message:
+            "This customer already has an Active or Trialing subscription. Cancel it before creating another subscription.",
+        },
+        {
+          status: 409,
+        }
+      );
+    }
+
+    if (hasPrismaErrorCode(error, "P2003")) {
+      return NextResponse.json(
+        {
+          message:
+            "The selected customer or plan is no longer available. Please refresh and try again.",
+        },
+        {
+          status: 409,
+        }
+      );
+    }
+
     console.error("POST /api/subscriptions failed:", error);
 
     return NextResponse.json(

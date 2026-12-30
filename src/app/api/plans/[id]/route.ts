@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { requireManagerOrAdmin } from "@/lib/apiAuth";
 import { prisma } from "@/lib/prisma";
+import { hasPrismaErrorCode } from "@/lib/prismaErrors";
 
 type PlanRouteContext = {
   params: Promise<{
@@ -270,6 +271,17 @@ export async function DELETE(_request: Request, { params }: PlanRouteContext) {
       status: 204,
     });
   } catch (error) {
+    if (hasPrismaErrorCode(error, "P2003")) {
+      return NextResponse.json(
+        {
+          message: "Plans with subscription history cannot be deleted.",
+        },
+        {
+          status: 409,
+        }
+      );
+    }
+
     console.error("DELETE /api/plans/[id] failed:", error);
 
     return NextResponse.json(

@@ -4,6 +4,7 @@ import { SUBSCRIPTION_STATUSES, SubscriptionStatus } from "@/constants/subscript
 
 import { requireManagerOrAdmin } from "@/lib/apiAuth";
 import { prisma } from "@/lib/prisma";
+import { hasPrismaErrorCode } from "@/lib/prismaErrors";
 
 type SubscriptionRouteContext = {
   params: Promise<{
@@ -151,6 +152,17 @@ export async function PATCH(request: Request, { params }: SubscriptionRouteConte
 
     return NextResponse.json(updatedSubscription);
   } catch (error) {
+    if (hasPrismaErrorCode(error, "P2002")) {
+      return NextResponse.json(
+        {
+          message: "This customer already has an Active or Trialing subscription.",
+        },
+        {
+          status: 409,
+        }
+      );
+    }
+
     console.error("PATCH /api/subscriptions/[id] failed:", error);
 
     return NextResponse.json(
